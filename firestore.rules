@@ -2,16 +2,56 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 방문 기록은 Cloud Function(Admin SDK)만 저장·조회
+    function signedInAndVerified() {
+      return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return signedInAndVerified()
+        && request.auth.uid == 'nFEHK0hHcngxC6kEiXVywxFiYPr2';
+    }
+
+    // Visitor logs are server-only. Keep all client access denied.
     match /visitorLogs/{logId} {
       allow read, write: if false;
     }
 
-    // 게시판: 일반 사용자는 읽기와 신규 작성만 가능, 수정 및 삭제 금지
     match /posts/{postId} {
-      allow read: if true;
-      allow create: if true;
-      allow update, delete: if false;
+      // The public board is readable, but collection queries must be bounded.
+      allow get: if true;
+      allow list: if request.query.limit != null
+                  && request.query.limit <= 50;
+
+      // UI checks are not authorization. Enforce identity, verification,
+      // field allowlisting, data types, and size limits at the database.
+      allow create: if signedInAndVerified()
+        && request.resource.data.keys().hasAll([
+          'title', 'author', 'detail', 'date', 'createdAt', 'uid'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'title', 'author', 'detail', 'date', 'createdAt', 'uid'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.author is string
+        && request.resource.data.author.size() > 0
+        && request.resource.data.author.size() <= 30
+        && request.resource.data.detail is string
+        && request.resource.data.detail.size() > 0
+        && request.resource.data.detail.size() <= 5000
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^[0-9]{2}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.uid == request.auth.uid;
+
+      // This version of the site has no edit feature.
+      allow update: if false;
+
+      // This is the database-side authorization check. The same UID is used
+      // by the current detail.html admin UI; UI checks alone are not trusted.
+      allow delete: if isAdmin();
     }
   }
 }

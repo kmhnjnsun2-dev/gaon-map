@@ -155,7 +155,8 @@
             collection,
             getDocs,
             query,
-            orderBy
+            orderBy,
+            limit
         } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         import { firebaseConfig } from "./firebase-config.js";
@@ -176,7 +177,8 @@
             try {
                 const q = query(
                     collection(db, "posts"),
-                    orderBy("createdAt", "desc")
+                    orderBy("createdAt", "desc"),
+                    limit(50)
                 );
 
                 const querySnapshot = await getDocs(q);
